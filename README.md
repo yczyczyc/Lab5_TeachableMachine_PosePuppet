@@ -2,6 +2,9 @@
 
 Lab 5: Machine Learning + Biomimicry.
 
+- Live: https://lab5teachablemachineposepuppet-handtopos-9d2670-67-159-79-159.sslip.io/
+- Code and model: https://github.com/yczyczyc/Lab5_TeachableMachine_PosePuppet
+
 A hand gesture in front of the webcam drives a whole-body figure: a simplified drawing-style skeleton (skull, ribcage, pelvis, long bones) on a 3D rig, shown in slow rotation with a blue line of action through it. Drag the figure to turn it.
 
 | Hand gesture | Model class | Figure |

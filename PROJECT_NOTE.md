@@ -2,8 +2,8 @@
 
 Lab 5: Machine Learning + Biomimicry
 
-Live: PASTE DOKPLOY URL  
-Code and model: PASTE GITHUB URL
+Live: https://lab5teachablemachineposepuppet-handtopos-9d2670-67-159-79-159.sslip.io/  
+Code and model: https://github.com/yczyczyc/Lab5_TeachableMachine_PosePuppet
 
 ## Description and biological reference
 
