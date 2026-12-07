@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Hand to Body · Lab 5</title>
+<link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;700&family=Instrument+Sans:wght@400;600&family=Noto+Sans+SC&display=swap" rel="stylesheet">
+<style>
+/* Index card on an 8px grid. Blue for structure (title, labels, rules, engine, line of action), grey for body. */
+:root{
+  --bg:#ffffff; --ink:#6e6e6e; --mute:#a3a3a3; --blue:#0a3cff; --rule:#d6deff; --bone:#ececef; --shade:#c6c7cf; --line:#4f4f55;
+  --f:"Avenir Next","Avenir","Nunito Sans","Noto Sans SC","PingFang SC",ui-sans-serif,system-ui,sans-serif;
+  --fb:"Instrument Sans","PingFang SC","Noto Sans SC",ui-sans-serif,system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root{--bg:#0c0f16; --ink:#b5b5b5; --mute:#7a7a7a; --blue:#7f98ff; --rule:#2a3350; --bone:#2c313d; --shade:#161a23; --line:#c2c2c8; color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--fb);font-size:8.5px;line-height:1.5}
+.wrap{max-width:600px;margin:0 auto;padding:32px 16px 48px}
+h1,h2,p,ul{margin:0}
+h1{font-family:var(--f);font-size:18px;line-height:22px;font-weight:700;color:var(--blue);letter-spacing:-.01em}
+h2,.label,button,.bar > span:first-child{font-family:var(--f);font-size:8px;line-height:1.5;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--blue)}
+h2 .num{font-weight:400;margin-right:8px}
+.mute{color:var(--mute)}
+header{border-top:2px solid var(--blue);padding-top:8px;padding-bottom:16px;display:grid;gap:8px}
+header .meta{font-size:8px}
+section{border-top:1px solid var(--rule);padding-top:8px;padding-bottom:16px;display:grid;grid-template-columns:96px minmax(0,1fr);gap:0 16px}
+section > h2{padding-top:1px}
+.problem{font-weight:600;line-height:1.45}
+/* Stage */
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 208px;gap:16px;align-items:start}
+#figure{display:block;width:100%;height:auto;aspect-ratio:4/5;border:1px solid var(--rule)}
+#webcam-holder{position:relative;width:208px;height:156px;border:1px solid var(--rule);display:flex;align-items:center;justify-content:center;color:var(--mute);font-size:8px;letter-spacing:.06em;text-transform:uppercase;overflow:hidden}
+#webcam-holder canvas{display:block;width:100%!important;height:100%!important;object-fit:cover}
+#webcam-holder canvas.overlay{position:absolute;inset:0}
+.sub{margin:0 0 2px}.sub + div + .sub{margin-top:10px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+button{appearance:none;background:transparent;border:1px solid var(--blue);padding:3px 8px;cursor:pointer}
+button.solid{background:var(--blue);color:var(--bg)}
+button.ghost{border-color:var(--rule)}
+button:disabled{opacity:.4;cursor:default}
+#status{margin-top:8px}
+#status.err{color:var(--blue);font-weight:600}
+#ref{display:none;width:208px;margin-top:8px;border:1px solid var(--rule)}
+/* Reading */
+.bar{display:grid;grid-template-columns:60px minmax(0,1fr) 32px;gap:8px;align-items:center;padding:3px 0;border-bottom:1px solid var(--rule)}
+.bar > span:first-child{color:var(--mute);font-weight:400}
+.bar.top > span:first-child{color:var(--blue);font-weight:700}
+.track{height:4px;background:var(--rule)}
+.fill{height:100%;width:0;background:var(--mute);transition:width .12s linear}
+.bar.top .fill{background:var(--blue)}
+.pct{text-align:right;font-variant-numeric:tabular-nums}
+/* Moves */
+.moves{display:grid;gap:8px}
+.move{display:grid;grid-template-columns:136px minmax(0,1fr);gap:0 16px}
+.move .label span{display:block;font-family:var(--fb);font-size:8.5px;font-weight:400;letter-spacing:0;text-transform:none;color:var(--mute)}
+/* Engine */
+.engine{color:var(--blue);line-height:1.45;padding-left:12px;border-left:2px solid var(--blue)}
+/* Pose picker: sits beside the figure so you can scrub while watching it */
+.pick-hint{margin-top:8px}
+.poses{display:grid;gap:3px;margin-top:6px}
+.pose-row,.pose-head{display:grid;grid-template-columns:74px minmax(0,1fr);gap:4px;align-items:stretch}
+.pose-head{font-size:7px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.pose-row{touch-action:pan-y;cursor:ew-resize;user-select:none;-webkit-user-select:none}
+.pose-row button{cursor:inherit}
+/* the name button is the confidence meter: it fills from the left as the classifier grows surer */
+.pose-row > button{--v:0%;display:flex;justify-content:space-between;align-items:center;padding:1px 4px;font-size:7px;letter-spacing:.06em;
+  background:linear-gradient(to right,var(--rule) var(--v),transparent var(--v))}
+.pose-row > button .pct{font-weight:400;letter-spacing:0;color:var(--mute)}
+.pose-row.top > button{border-color:var(--blue);background:linear-gradient(to right,color-mix(in srgb,var(--blue) 28%,transparent) var(--v),transparent var(--v))}
+.pose-row.top > button .pct{color:var(--blue);font-weight:700}
+.letters{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:1px}
+.letter{padding:1px 0;font-size:7.5px;border-color:var(--rule);color:var(--mute);font-weight:400;letter-spacing:0;text-transform:lowercase}
+.letter.on{border-color:var(--blue);color:var(--blue);font-weight:700}
+.letter.live{background:var(--blue);color:var(--bg)}
+.hand-title{margin-top:10px}
+.side{display:flex;flex-direction:column}
+.pick-hint{order:9}
+#ref{order:10}
+#handbars .bar{grid-template-columns:44px minmax(0,1fr) 28px;gap:4px;padding:2px 0}
+.h2-sub{font-weight:400}
+#status{min-height:0}
+/* Model */
+input[type=text]{font:inherit;color:var(--ink);width:100%;padding:3px 6px;border:1px solid var(--rule);background:transparent}
+.field{display:grid;gap:4px;margin-bottom:8px}
+a{color:var(--blue)}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+footer{font-size:8px;padding:12px 0;border-top:1px solid var(--rule)}
+/* Phone: keep the card layout and scale it to fit. Desktop: enlarge the same card so the stage is usable. */
+@media (max-width:632px){.wrap{width:600px;max-width:none;zoom:calc(100vw / 632px)}}
+@media (min-width:980px){.wrap{zoom:1.5}}
+/* Phone, figure section only: real-size controls, with the figure and the pose picker in one screen */
+@media (max-width:632px){
+  section.live{display:block;zoom:calc(632px / 100vw);font-size:12px}
+  section.live > h2{font-size:11px;margin-bottom:8px}
+  .stage{display:block;position:relative}
+  #figure{width:auto;max-width:100%;height:min(50vh,118vw);margin:0 auto}
+  #webcam-holder{position:absolute;top:6px;right:6px;width:88px;height:88px;background:var(--bg);font-size:8px}
+  .side{display:flex;flex-direction:column}
+  .poses{order:1;gap:4px;margin-top:8px}
+  .back-row{order:2}.cam-row{order:2}#status{order:3;font-size:12px}.pick-hint{order:5;font-size:11px}#ref{order:6}
+  .pose-row,.pose-head{grid-template-columns:96px minmax(0,1fr);gap:5px}
+  .pose-head{font-size:9px}.pose-row > button .pct{font-size:10px}
+  .hand-title{order:4;font-size:11px}#handbars{order:4}#handbars .bar{grid-template-columns:62px minmax(0,1fr) 40px;font-size:11px}#handbars .bar > span:first-child{font-size:10px}
+  .pose-row > button{font-size:10px;padding:7px 6px}
+  .letters{gap:3px}
+  .letter{font-size:13px;padding:6px 0}
+  .side .row button{font-size:11px;padding:8px 12px}
+  .cam-row,.back-row{display:inline-flex;margin-top:8px}
+}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <p class="meta mute">Lab 5 · Machine Learning + Biomimicry · 2026</p>
+    <h1>Hand to Body: a gesture puppet for a possible figure</h1>
+    <p class="meta mute">Teachable Machine classifier + MediaPipe hand landmarks · TensorFlow.js · runs in the browser</p>
+  </header>
+
+  <section>
+    <h2><span class="num">01</span>Gesture</h2>
+    <p class="problem">Your hand is the puppet for a whole figure. A fist curls the body, an open palm extends it, and a sideways gesture bends it to that side. Watch the figure, compare it with what you meant, and adjust your hand.</p>
+  </section>
+
+  <section class="live">
+    <h2><span class="num">02</span>Figure<span class="h2-sub"> + reading</span></h2>
+    <div class="stage">
+      <canvas id="figure" width="800" height="1000" aria-label="Figure that responds to your hand gesture"></canvas>
+      <div class="side">
+        <div id="webcam-holder">camera is off</div>
+        <div class="row cam-row">
+          <button id="start" class="solid">Start camera</button>
+          <button id="stop" class="ghost" disabled>Stop</button>
+        </div>
+        <p id="status">Press Start, then show your hand to the camera.</p>
+        <p class="mute pick-hint">Each row is one gesture. Its name button fills with the classifier’s confidence; the letters are that pose’s ten variations, unrelated to the percentage. Tap a name to switch to it and again for the next variation, or slide along the letters to scrub. Keys 1–5, a–j and arrows work too. Drag the figure to turn it.</p>
+        <div class="poses" id="demo"></div>
+        <div class="row back-row"><button id="back" class="ghost">Back to camera</button></div>
+        <p class="sub mute hand-title">Hand landmarks · which way, how much, where</p>
+        <div id="handbars"></div>
+        <img id="ref" alt="Reference photograph for the current pose">
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="num">03</span>Moves</h2>
+    <div class="moves">
+      <div class="move"><div class="label">Fist → Curl</div><p>The spine folds forward, the knees come up and the arms wrap the shins.</p></div>
+      <div class="move"><div class="label">Open palm → Extend</div><p>Arms and legs reach outward and the chest lifts.</p></div>
+      <div class="move"><div class="label">Left gesture → Bend left</div><p>One sweep carries head, ribcage and pelvis toward the left of the screen.</p></div>
+      <div class="move"><div class="label">Right gesture → Bend right</div><p>The same sweep, mirrored.</p></div>
+      <div class="move"><div class="label">No hand → Neutral</div><p>The figure returns to standing.</p></div>
+      <div class="move"><div class="label">How far → How much<span>from the hand landmarks</span></div><p>How wide the hand opens, how tightly it closes and how far it points set how fully the figure commits to the pose.</p></div>
+      <div class="move"><div class="label">Pointing → Side</div><p>When the hand clearly points left or right, the landmarks decide the side of the bend.</p></div>
+      <div class="move"><div class="label">Hand position → Turn</div><p>Moving your hand across the frame turns the figure. A quick shake asks for another variation.</p></div>
+      <div class="move"><div class="label">Repeat → Vary<span>ten per pose, a to j</span></div><p>Each time a gesture returns, the figure takes a different variation of that pose, chosen at random.</p></div>
+      <div class="move"><div class="label">Unsure → Blend<span>confidence as weight</span></div><p>Poses mix in proportion to the model’s confidence, so a half-closed hand gives a half-curled body.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="num">04</span>Engine</h2>
+    <div class="engine">This project is primarily a pose-reference tool for drawing; its relation to biology is an analogy and not a simulation. A hand gesture selects a category of body gesture, and the figure presents one of ten variations that can be rotated and studied. One component was trained for this project: an image classifier that assigns the hand to one of five classes (open, fist, left, right, none) and thereby selects the category of pose. A second model, Google’s hand-landmark tracker, is pretrained and was not trained here. It locates 21 points on the hand, and geometric calculation on those points yields the direction in which the hand points, its degree of openness and its position in the frame. The fifty poses were authored manually; they are neither learned nor detected. The biological reference is limited to the feedback pattern of proprioception, in which an action is taken, its result is observed and the next action is corrected.</div>
+  </section>
+
+  <section>
+    <h2><span class="num">05</span>Model</h2>
+    <div>
+      <div class="field">
+        <label class="mute" for="url">Teachable Machine model link</label>
+        <input type="text" id="url" placeholder="https://teachablemachine.withgoogle.com/models/XXXX/">
+      </div>
+
+    </div>
+  </section>
+
+  <footer class="mute">Model trained with <a href="https://teachablemachine.withgoogle.com/">Teachable Machine</a>. Credits are in the README.</footer>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@1.3.1/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8/dist/teachablemachine-image.min.js"></script>
+<script>
+// ============================================================
+// 1. PASTE YOUR TEACHABLE MACHINE LINK HERE (keep the quotes and the final slash)
+//    If you leave it empty, the page looks for model files in a local "model/" folder.
+const MODEL_URL = "https://teachablemachine.withgoogle.com/models/jds_jsyeC/";
+// ============================================================
+
+const CLASSES = ["open", "fist", "left", "right", "none"];
+
+const add = (a,b) => [a[0]+b[0], a[1]+b[1], a[2]+b[2]], sub = (a,b) => [a[0]-b[0], a[1]-b[1], a[2]-b[2]];
+const mul = (a,k) => [a[0]*k, a[1]*k, a[2]*k], len = a => Math.hypot(a[0], a[1], a[2]);
+const norm = a => { const l = len(a) || 1; return [a[0]/l, a[1]/l, a[2]/l]; };
+const cross = (a,b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+const mix = (a,b,t) => [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t];
+
+// ---------- poses ----------
+// A pose is written as a direction for each bone: [x, y, z] with x to the right of the screen, y downward, z toward the viewer.
+// Bone lengths are fixed, so every variation keeps the same proportions. "L" is the side on the left of the screen.
+const LEN = { spine:90, neck:58, head:38, ua:68, fa:66, th:104, sn:100 };
+const BASE = { x:0, turn:0, roll:0, lift:0, hipTilt:0, shTilt:0, hipTwist:0, shTwist:0, spine:[0,-1,0], neck:[0,-1,0], head:[0,-1,.05],
+  uaL:[-.12,1,0], faL:[-.05,1,.15], uaR:[.12,1,0], faR:[.05,1,.15],
+  thL:[-.06,1,.03], snL:[0,1,-.03], thR:[.06,1,.03], snR:[0,1,-.03] };
+function pose(o) {
+  const q = Object.assign({}, BASE, o), go = (a, d, l) => add(a, mul(norm(d), l)), j = {};
+  j.pelvis = [0,0,0];
+  j.chest = go(j.pelvis, q.spine, LEN.spine); j.neck = go(j.chest, q.neck, LEN.neck); j.head = go(j.neck, q.head, LEN.head);
+  const sb = mix(j.neck, j.chest, .22);                          // tilt > 0 lifts the left side
+  const axis = (tilt, tw) => { const x = -Math.cos(tilt), y = -Math.sin(tilt); return [x*Math.cos(tw), y, -x*Math.sin(tw)]; };   // twist > 0 brings the left side forward
+  const sa = axis(q.shTilt, q.shTwist), ha = axis(q.hipTilt, q.hipTwist);
+  j.shL = add(sb, mul(sa, 42)); j.shR = add(sb, mul(sa, -42));
+  j.hipL = add(add(j.pelvis, mul(ha, 25)), [0,10,0]); j.hipR = add(add(j.pelvis, mul(ha, -25)), [0,10,0]);
+  for (const s of ["L", "R"]) {
+    j["elbow"+s] = go(j["sh"+s], q["ua"+s], LEN.ua); j["hand"+s] = go(j["elbow"+s], q["fa"+s], LEN.fa);
+    j["knee"+s] = go(j["hip"+s], q["th"+s], LEN.th); j["foot"+s] = go(j["knee"+s], q["sn"+s], LEN.sn);
+  }
+  const c = Math.cos(q.turn), sn = Math.sin(q.turn);            // turn the whole body, then stand it on the floor
+  for (const k in j) { const [x, y, z] = j[k]; j[k] = [x*c + z*sn, y, -x*sn + z*c]; }
+  const rc = Math.cos(q.roll), rs = Math.sin(q.roll);          // roll > 0 tips the whole body to the right
+  for (const k in j) { const [x, y, z] = j[k]; j[k] = [x*rc - y*rs, x*rs + y*rc, z]; }
+  const low = Math.max(j.footL[1], j.footR[1], j.kneeL[1] + 6, j.kneeR[1] + 6, j.pelvis[1] + 20, j.handL[1], j.handR[1], j.elbowL[1], j.elbowR[1], j.head[1] + 20);
+  for (const k in j) { j[k][0] += 200 + q.x; j[k][1] += 452 - low - q.lift; }   // lift > 0 is a jump
+  return j;
+}
+const flip = o => {                                 // mirror a pose left to right
+  const m = {};
+  for (const k in o) {
+    const v = o[k], key = k.endsWith("L") ? k.slice(0,-1)+"R" : k.endsWith("R") ? k.slice(0,-1)+"L" : k;
+    m[key] = Array.isArray(v) ? [-v[0], v[1], v[2]] : k === "lift" ? v : -v;
+  }
+  return m;
+};
+const X = { uaL:[-.8,-.6,0], faL:[-.6,-.8,-.1], uaR:[.8,-.6,0], faR:[.6,-.8,-.1], thL:[-.75,.66,0], snL:[-.6,.8,0], thR:[.75,.66,0], snR:[.6,.8,0] };   // all four limbs flung wide
+const BALL = { spine:[0,-.7,.7], neck:[0,-.3,.95], head:[0,.6,.8], thL:[-.1,-.4,1], snL:[.04,1,-.35], thR:[.1,-.4,1], snR:[-.04,1,-.35], uaL:[-.2,.9,.35], faL:[.45,.3,.85], uaR:[.2,.9,.35], faR:[-.45,.3,.85] };
+const LEFT = [
+  // a  deep side bend, arm sweeping over the head, hip pushed out the other way
+  { x:26, hipTilt:.3, shTilt:-.7, spine:[-.55,-.83,0], neck:[-.88,-.47,0], head:[-1,-.1,0], uaR:[-.7,-.7,0], faR:[-1,.1,0], uaL:[-.3,.95,0], faL:[-.5,.87,.1], thL:[-.25,1,0], thR:[.4,1,0], snR:[.15,1,0] },
+  // b  both arms thrown over in one arc, wide stance
+  { x:44, shTilt:-.65, spine:[-.55,-.83,0], neck:[-.85,-.5,0], head:[-.98,-.2,0], uaL:[-.9,-.4,0], faL:[-1,.15,0], uaR:[-.65,-.75,0], faR:[-1,0,0], thL:[-.5,.87,0], snL:[-.3,.95,0], thR:[.6,.8,0], snR:[.4,.9,0] },
+  // c  triangle: legs wide and straight, one hand to the floor, the other straight up
+  { shTilt:-1.3, spine:[-.95,-.3,0], neck:[-.98,-.2,0], head:[-.8,-.4,.45], uaL:[-.1,1,0], faL:[0,1,0], uaR:[.1,-1,0], faR:[0,-1,0], thL:[-.7,.7,0], snL:[-.6,.8,0], thR:[.7,.7,0], snR:[.6,.8,0] },
+  // d  off balance: the whole body tipping over, free leg kicked high, arms flung wide
+  { roll:-.6, x:40, shTilt:-.2, spine:[-.2,-1,0], neck:[-.4,-.9,0], head:[-.6,-.8,0], uaL:[-.95,-.3,0], faL:[-.7,-.7,0], uaR:[.95,.2,0], faR:[.9,-.45,0], thL:[-.05,1,0], snL:[0,1,0], thR:[1,-.1,0], snR:[1,0,0] },
+  // e  hip-shot sway, one hand on the hip, the other behind the head
+  { x:26, hipTilt:.42, shTilt:-.5, spine:[-.42,-.9,.05], neck:[-.6,-.8,0], head:[-.85,-.5,0], uaL:[-.6,.9,-.2], faL:[.75,.5,.25], uaR:[.5,-.85,0], faR:[-.9,.25,-.25], thL:[-.4,.9,.3], snL:[.2,.9,-.4], thR:[.12,1,0] },
+  // f  deep side lunge with the arc carried through the arms
+  { shTilt:-.6, spine:[-.5,-.87,0], neck:[-.8,-.6,0], head:[-.95,-.3,0], uaL:[-.3,.9,.3], faL:[.2,.7,.6], uaR:[-.6,-.8,0], faR:[-1,0,0], thL:[-1,.2,.1], snL:[.1,1,0], thR:[.85,.52,0], snR:[.7,.7,0] },
+  // g  freeze: the body thrown sideways onto one hand, legs scissoring in the air
+  { roll:-1.15, x:60, spine:[0,-1,0], neck:[.15,-1,0], head:[.3,-1,0], uaL:[-1,.2,0], faL:[-1,.2,0], uaR:[.6,-.8,0], faR:[.9,-.4,0], thL:[-.55,.83,.2], snL:[-.2,.98,0], thR:[.75,.66,-.2], snR:[.3,.95,0] },
+  // h  falling sideways, arms windmilling
+  { roll:-.85, x:55, spine:[-.15,-1,0], neck:[.1,-1,0], head:[.4,-.9,0], uaL:[-.7,-.7,0], faL:[-.95,-.3,0], uaR:[.85,.5,0], faR:[.98,.2,0], thL:[0,1,0], snL:[0,1,0], thR:[.75,.6,.25], snR:[.95,-.2,.3] },
+  // i  javelin: a deep lunge with the torso and arms stretched into one diagonal
+  { shTilt:-.6, spine:[-.78,-.62,0], neck:[-.82,-.57,0], head:[-.7,-.6,.4], uaL:[-.9,.45,0], faL:[-.9,.45,0], uaR:[.9,-.45,0], faR:[.9,-.45,0], thL:[-.98,.15,0], snL:[.12,1,0], thR:[.88,.47,0], snR:[.75,.66,0] },
+  // j  banana jump: the whole body one curve in the air
+  { lift:55, roll:.2, shTilt:-.6, spine:[-.5,-.87,0], neck:[-.85,-.5,0], head:[-1,-.1,0], uaL:[-.85,-.5,0], faL:[-1,.1,0], uaR:[-.6,-.8,0], faR:[-1,-.15,0], thL:[-.6,.8,0], snL:[-.85,.5,0], thR:[-.3,.95,0], snR:[-.7,.7,0] }
+];
+const POSES = {
+  none: [
+    // a  plain standing
+    {},
+    // b  hard contrapposto, hand on hip, head tipped
+    { x:14, hipTilt:-.4, shTilt:.32, spine:[-.2,-1,0], neck:[.15,-1,0], head:[.4,-.9,.05], uaR:[.6,1,-.2], faR:[-.75,.5,.25], uaL:[-.2,1,.1], thL:[-.4,.9,.35], snL:[.2,.9,-.45] },
+    // c  power stance, fists on hips, chest up
+    { spine:[0,-1,-.12], head:[0,-1,-.2], uaL:[-.8,.6,-.3], faL:[.9,.4,.3], uaR:[.8,.6,-.3], faR:[-.9,.4,.3], thL:[-.45,.9,0], snL:[-.15,1,0], thR:[.45,.9,0], snR:[.15,1,0] },
+    // d  thinker: one arm across the body, the other hand up to the chin
+    { turn:.4, x:-8, hipTilt:.3, shTilt:-.18, spine:[.1,-1,.12], neck:[0,-1,.3], head:[-.2,-.8,.5], uaL:[-.1,1,.3], faL:[.95,.1,.3], uaR:[.1,1,.35], faR:[-.4,-.9,.25], thR:[.35,.95,.25], snR:[-.15,.95,-.35] },
+    // e  heavy slouch
+    { turn:.6, spine:[0,-.92,.4], neck:[0,-.6,.8], head:[0,.1,1], uaL:[-.1,1,.3], faL:[0,1,.2], uaR:[.1,1,.3], faR:[0,1,.2], thL:[-.08,1,.2], snL:[0,1,-.25], thR:[.08,1,.2], snR:[0,1,-.25] },
+    // f  long stride
+    { turn:-.7, spine:[0,-1,.18], shTwist:.5, hipTwist:-.4, thL:[-.05,.8,.62], snL:[0,1,.05], thR:[.05,.78,-.62], snR:[0,.55,-.83], uaL:[-.1,.75,-.65], faL:[-.05,.7,-.4], uaR:[.1,.7,.7], faR:[0,0,1] },
+    // g  sitting back on the hands, one knee up
+    { turn:.75, spine:[0,-.85,-.5], neck:[0,-1,-.1], head:[0,-1,.25], uaL:[-.3,.6,-.75], faL:[-.1,.9,-.4], uaR:[.3,.6,-.75], faR:[.1,.9,-.4], thL:[-.2,-.6,.8], snL:[0,.95,.3], thR:[.3,.05,1], snR:[.1,.1,1] },
+    // h  flat out on the floor, starfish
+    { turn:1.25, spine:[0,-.04,-1], neck:[0,0,-1], head:[0,-.1,-1], uaL:[-1,.05,-.3], faL:[-.9,.05,-.45], uaR:[1,.05,-.3], faR:[.9,.05,-.45], thL:[-.4,.05,1], snL:[-.3,.05,1], thR:[.4,.05,1], snR:[.3,.05,1] },
+    // i  deep resting squat, elbows on knees
+    { turn:-.4, spine:[0,-.9,.45], neck:[0,-1,.1], head:[0,-1,.1], uaL:[-.3,.5,.8], faL:[.45,.3,.85], uaR:[.3,.5,.8], faR:[-.45,.3,.85], thL:[-.55,-.15,.82], snL:[.15,1,-.25], thR:[.55,-.15,.82], snR:[-.15,1,-.25] },
+    // j  leaning, ankles and arms crossed
+    { roll:.16, turn:-.3, x:-10, shTilt:.12, head:[-.3,-.95,.1], uaL:[-.15,1,.35], faL:[.95,-.1,.3], uaR:[.15,1,.35], faR:[-.95,-.05,.35], thL:[.12,1,.1], snL:[.28,.95,.1], thR:[.02,1,0] }
+  ],
+  open: [
+    // a  star jump, high off the floor, head thrown back
+    { lift:62, spine:[0,-1,-.15], neck:[0,-1,-.3], head:[0,-.7,-.7], ...X },
+    // b  deep lunge, chest thrown open, arms flung up and back
+    { spine:[.15,-.95,-.4], neck:[0,-.85,-.55], head:[0,-.4,-.9], uaL:[-.7,-.5,-.5], faL:[-.5,-.75,-.45], uaR:[.7,-.5,-.5], faR:[.5,-.75,-.45], thL:[-1,.15,.1], snL:[.05,1,0], thR:[.85,.52,0], snR:[.7,.7,0] },
+    // c  penché: torso pitched forward, one leg straight up behind, arms swept back like wings
+    { turn:.95, spine:[0,-.3,.95], neck:[0,-.6,.8], head:[0,-.9,.45], uaL:[-.6,-.35,-.7], faL:[-.5,-.5,-.7], uaR:[.6,-.35,-.7], faR:[.5,-.5,-.7], thL:[0,1,0], snL:[0,1,0], thR:[.05,-.65,-.76], snR:[0,-.8,-.6] },
+    // d  warrior: front thigh level with the floor, arms in one long line
+    { turn:-.5, shTwist:.3, head:[-.4,-.9,0], uaL:[-1,0,0], faL:[-1,-.05,0], uaR:[1,0,0], faR:[1,-.05,0], thL:[-1,.05,0], snL:[.05,1,0], thR:[.9,.45,0], snR:[.75,.66,0] },
+    // e  split leap, legs level front and back, head back
+    { lift:75, turn:.9, spine:[0,-1,-.2], neck:[0,-.9,-.45], head:[0,-.5,-.87], uaL:[-.45,-.87,.2], faL:[-.3,-.95,0], uaR:[.45,-.87,.2], faR:[.3,-.95,0], thL:[-.05,.08,1], snL:[0,.15,1], thR:[.05,.15,-1], snR:[0,-.15,-1] },
+    // f  full backbend: hips forward, arms and head thrown far behind
+    { turn:.75, spine:[0,-.7,-.7], neck:[0,-.3,-.95], head:[0,.2,-1], uaL:[-.3,-.3,-.9], faL:[-.15,.1,-1], uaR:[.3,-.3,-.9], faR:[.15,.1,-1], thL:[-.2,.95,.35], snL:[-.05,.95,-.3], thR:[.2,.95,.35], snR:[.05,.95,-.3] },
+    // g  handstand with the legs split wide
+    { spine:[0,1,0], neck:[0,1,0], head:[0,1,.25], uaL:[-.15,1,0], faL:[-.05,1,0], uaR:[.15,1,0], faR:[.05,1,0], thL:[-.92,-.4,0], snL:[-.95,-.3,0], thR:[.92,-.4,0], snR:[.95,-.3,0] },
+    // h  cartwheel, caught on one hand
+    { roll:1.25, x:-40, spine:[0,-1,0], head:[-.3,-1,0], ...X },
+    // i  on the knees, torso arched back, arms and head thrown open
+    { turn:.75, spine:[0,-.72,-.7], neck:[0,-.45,-.9], head:[0,.05,-1], uaL:[-.8,-.2,-.55], faL:[-.7,-.6,-.4], uaR:[.8,-.2,-.55], faR:[.7,-.6,-.4], thL:[-.3,.75,.6], snL:[0,.1,-1], thR:[.3,.75,.6], snR:[0,.1,-1] },
+    // j  high kick, body leaning away, arms flung for balance
+    { turn:-.35, hipTilt:.35, spine:[.3,-.93,-.2], neck:[.2,-.97,0], head:[0,-1,.1], uaL:[-.6,.1,-.75], faL:[-.8,-.2,-.55], uaR:[.9,-.35,0], faR:[.75,-.66,0], thL:[-.5,-.78,.4], snL:[-.45,-.85,.28], thR:[.1,1,0], snR:[0,1,0] }
+  ],
+  fist: [
+    // a  tight ball, knees to chest
+    { ...BALL },
+    // b  standing, folded in half and clutching
+    { turn:.6, spine:[0,-.35,.94], neck:[0,.35,.94], head:[0,.9,.4], uaL:[-.2,.9,.35], faL:[.6,-.5,.6], uaR:[.2,.9,.35], faR:[-.6,-.5,.6], thL:[-.05,.9,.45], snL:[0,.9,-.5], thR:[.05,.9,.45], snR:[0,.9,-.5] },
+    // c  kneeling fold, forehead to the floor
+    { turn:.95, x:-45, spine:[0,-.3,.95], neck:[0,.25,.97], head:[0,.8,.6], thL:[-.1,.5,.87], snL:[0,.12,-1], thR:[.1,.5,.87], snR:[0,.12,-1], uaL:[-.2,.7,.7], faL:[.1,.3,.95], uaR:[.2,.7,.7], faR:[-.1,.3,.95] },
+    // d  seated, hugging the knees, head down
+    { turn:-.7, spine:[0,-.85,.5], neck:[0,-.4,.9], head:[0,.5,.87], thL:[-.14,-.72,.68], snL:[.03,.92,.4], thR:[.14,-.72,.68], snR:[-.03,.92,.4], uaL:[-.15,.45,.88], faL:[.55,.05,.83], uaR:[.15,.45,.88], faR:[-.55,.05,.83] },
+    // e  cower: crouched, both arms over the head
+    { turn:.8, ...BALL, uaL:[-.25,-.5,.83], faL:[.6,-.55,.3], uaR:[.25,-.5,.83], faR:[-.6,-.55,.3] },
+    // f  down on one knee, twisted and clutching the middle
+    { turn:-.55, roll:.12, spine:[.25,-.6,.75], neck:[.15,-.1,1], head:[0,.7,.7], uaL:[-.2,.9,.4], faL:[.75,-.1,.65], uaR:[.2,.9,.4], faR:[-.75,-.1,.65], thL:[-.1,-.1,1], snL:[0,1,-.1], thR:[.1,.95,.3], snR:[0,.15,-1] },
+    // g  curled up on the floor, on one side
+    { roll:1.5, turn:.25, x:-30, ...BALL },
+    // h  jackknife: folded shut in mid air
+    { lift:70, turn:.95, spine:[0,-.45,.9], neck:[0,-.1,1], head:[0,.5,.87], uaL:[-.15,.3,.95], faL:[0,.5,.87], uaR:[.15,.3,.95], faR:[0,.5,.87], thL:[-.08,.5,.87], snL:[0,.3,.95], thR:[.08,.5,.87], snR:[0,.3,.95] },
+    // i  on the knees, head buried in the hands
+    { turn:-.8, spine:[0,-.72,.7], neck:[0,-.15,1], head:[0,.75,.66], uaL:[-.1,.6,.8], faL:[.25,-.75,.6], uaR:[.1,.6,.8], faR:[-.25,-.75,.6], thL:[-.15,1,.1], snL:[0,.1,-1], thR:[.15,1,.1], snR:[0,.1,-1] },
+    // j  impact landing: one knee and one fist driven into the floor, the other arm thrown back
+    { turn:.55, spine:[0,-.55,.83], neck:[0,-.45,.9], head:[0,.35,.94], uaL:[-.2,.9,.4], faL:[0,1,.1], uaR:[.7,-.3,-.65], faR:[.5,-.65,-.55], thL:[-.5,.15,.85], snL:[.1,1,-.1], thR:[.35,.9,-.3], snR:[.1,.1,-1] }
+  ],
+  left: LEFT,
+  right: LEFT.map(flip)
+};
+for (const c in POSES) POSES[c] = POSES[c].map(pose);
+const LETTERS = "abcdefghij";
+let variant = { open:0, fist:0, left:0, right:0, none:0 }, lastRoll = {}, lastTop = null;
+function roll(c) {                                  // pick a different variation of this pose at random
+  let i; do { i = Math.floor(Math.random() * POSES[c].length); } while (i === variant[c]);
+  variant[c] = i; lastRoll[c] = performance.now();
+}
+const N = POSES.none[0];
+const JOINTS = Object.keys(N);
+
+// ---------- state ----------
+let weights = { open:0, fist:0, left:0, right:0, none:1 };   // what the figure aims for
+let scores = { open:0, fist:0, left:0, right:0, none:1 };    // what the classifier says, smoothed
+let current = JSON.parse(JSON.stringify(N));                 // what is drawn, sprung toward the target
+let vel = Object.fromEntries(Object.keys(N).map(j => [j, [0,0,0]]));
+let model = null, webcam = null, running = false, demoClass = null;
+
+// ---------- figure: a simplified skeleton built from solid forms on a 3D rig ----------
+const cv = document.getElementById("figure"), g = cv.getContext("2d");
+const S = cv.width / 400;
+let C = {};
+function readColors() {
+  const st = getComputedStyle(document.documentElement), v = n => st.getPropertyValue(n).trim();
+  C = { ink: v("--ink"), blue: v("--blue"), rule: v("--rule"), mute: v("--mute"), bone: v("--bone"), shade: v("--shade"), line: v("--line") };
+}
+readColors();
+matchMedia("(prefers-color-scheme:dark)").addEventListener("change", readColors);
+
+
+function blendTarget() {
+  let total = 0; for (const c of CLASSES) total += weights[c] || 0;
+  if (total <= 0) return N;
+  const out = {};
+  for (const j of JOINTS) {
+    const v = [0,0,0];
+    for (const c of CLASSES) { const w = (weights[c] || 0) / total; for (let i = 0; i < 3; i++) v[i] += POSES[c][variant[c]][j][i] * w; }
+    out[j] = v;
+  }
+  return out;
+}
+
+let parts = [];                                    // everything drawn this frame, sorted far to near
+const HALF = Math.PI / 2;
+function frames(path, radii, L) {                  // a cross-section frame at each point of a path
+  return path.map((c, i) => {
+    const t = norm(sub(path[Math.min(i+1, path.length-1)], path[Math.max(i-1, 0)]));
+    let b = cross(t, L); if (len(b) < .25) b = cross(t, [0,0,1]); if (len(b) < .25) b = cross(t, [1,0,0]);
+    b = norm(b); const a = norm(cross(b, t));      // a runs sideways, b runs toward the front
+    return { c, a, b, ra: radii[i][0], rb: radii[i][1] };
+  });
+}
+const at = (fr, f, k = 1) => add(fr.c, add(mul(fr.a, fr.ra*k*Math.cos(f)), mul(fr.b, fr.rb*k*Math.sin(f))));
+function cloud(frs, sides, k = 1) { const pts = []; for (const fr of frs) for (let i = 0; i < sides; i++) pts.push(at(fr, i/sides*Math.PI*2, k)); return pts; }
+function hull(q) {                                 // outline of a set of projected points
+  const p = q.slice().sort((u, v) => u[0] - v[0] || u[1] - v[1]), cr = (o, u, v) => (u[0]-o[0])*(v[1]-o[1]) - (u[1]-o[1])*(v[0]-o[0]);
+  const lo = [], hi = [];
+  for (const v of p) { while (lo.length > 1 && cr(lo[lo.length-2], lo[lo.length-1], v) <= 0) lo.pop(); lo.push(v); }
+  for (const v of p.slice().reverse()) { while (hi.length > 1 && cr(hi[hi.length-2], hi[hi.length-1], v) <= 0) hi.pop(); hi.push(v); }
+  return lo.slice(0, -1).concat(hi.slice(0, -1));
+}
+function trace(poly) { g.beginPath(); poly.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath(); }
+function pen(w = 1) { g.lineWidth = w * S; g.strokeStyle = C.line; g.lineJoin = "round"; g.lineCap = "round"; }
+const depth = q => { let z = 0; for (const v of q) z += v[2]; return z / q.length; };
+
+function solid(pts3, bias, after) {                // a filled mass with an outline
+  const q = pts3.map(project), h = hull(q);
+  parts.push({ z: depth(q) + (bias || 0), draw() { trace(h); g.fillStyle = C.bone; g.fill(); g.stroke(); if (after) after(); } });
+}
+function bone(A, B, wEnd, wMid, bias) {            // a long bone: flared ends, narrow shaft
+  const a = project(A), b = project(B), dx = b[0]-a[0], dy = b[1]-a[1], l = Math.hypot(dx, dy) || 1, nx = -dy/l*S, ny = dx/l*S;
+  const prof = [[0, wEnd*.75], [.06, wEnd], [.22, wMid], [.78, wMid], [.94, wEnd], [1, wEnd*.75]], poly = [];
+  for (const [t, w] of prof) poly.push([a[0]+dx*t+nx*w, a[1]+dy*t+ny*w]);
+  for (const [t, w] of prof.slice().reverse()) poly.push([a[0]+dx*t-nx*w, a[1]+dy*t-ny*w]);
+  parts.push({ z: (a[2]+b[2])/2 + (bias || 0), draw() { trace(poly); g.fillStyle = C.bone; g.fill(); g.stroke(); } });
+}
+function knob(P, r) {                              // a joint
+  const q = project(P);
+  parts.push({ z: q[2] + 4, draw() { g.beginPath(); g.arc(q[0], q[1], r*S, 0, Math.PI*2); g.fillStyle = C.bone; g.fill(); g.stroke(); } });
+}
+function cord(pts3, w) {                           // the spine: an outlined curve
+  const q = pts3.map(project);
+  parts.push({ z: depth(q) - 6, draw() { curve(q, w + 2, C.line); curve(q, w, C.bone); } });
+}
+
+function buildBody(p) {
+  parts = [];
+  const up = norm(sub(p.neck, p.pelvis));                       // from pelvis to neck
+  const L = norm(sub(p.shL, p.shR)), LH = norm(sub(p.hipL, p.hipR));   // across the shoulders, across the hips
+  const FH = norm(cross(LH, [0,-1,0]));                         // the way the feet point
+  const F = norm(cross(L, up));                                 // out of the chest
+  const h = norm(sub(p.head, p.neck));
+  const { shL, shR, hipL, hipR } = p;
+
+  // spine
+  cord([add(p.head, mul(h, -14)), p.neck, add(p.chest, mul(F, -9)), add(mix(p.chest, p.pelvis, .55), mul(F, -5)), add(p.pelvis, mul(up, 12))], 6.5);
+
+  // ribcage: an egg, with a centre line, one cross contour and the arch at the bottom
+  const fwd = v => add(v, mul(F, 6));
+  const rib = frames([mix(p.neck, p.chest, .1), mix(p.neck, p.chest, .4), mix(p.neck, p.chest, .85), mix(p.chest, p.pelvis, .16), mix(p.chest, p.pelvis, .32), mix(p.chest, p.pelvis, .43)].map(fwd),
+                     [[16,12],[36,23],[43,28],[42,29],[36,25],[26,18]], L);
+  solid(cloud(rib, 14), 0, () => {
+    const front = (fr, f) => { const q = project(at(fr, f)); return q[2] > project(fr.c)[2] + 1 ? q : null; };
+    if (front(rib[3], HALF)) {
+      trace([[5, HALF-1.05], [4, HALF-.6], [3, HALF], [4, HALF+.6], [5, HALF+1.05], [5, HALF]].map(([i, f]) => project(at(rib[i], f))));
+      g.fillStyle = C.shade; g.fill(); g.stroke();
+    }
+    pen(.55); g.beginPath();
+    for (let i = 0; i < 3; i++) { const u = front(rib[i], HALF), v = front(rib[i+1], HALF); if (u && v) { g.moveTo(u[0], u[1]); g.lineTo(v[0], v[1]); } }
+    for (let k = 0; k < 28; k++) { const u = front(rib[2], k/28*Math.PI*2), v = front(rib[2], (k+1)/28*Math.PI*2); if (u && v) { g.moveTo(u[0], u[1]); g.lineTo(v[0], v[1]); } }
+    g.stroke();
+  });
+
+  // pelvis: a bowl with its opening
+  const pel = frames([add(p.pelvis, mul(up, 17)), p.pelvis, add(p.pelvis, mul(up, -17))], [[41,20],[34,18],[14,11]], LH);
+  solid(cloud(pel, 12), 0, () => { trace(hull(cloud(pel.slice(0, 2), 12, .5).map(project))); g.fillStyle = C.shade; g.fill(); g.stroke(); });
+
+  // skull: cranium and jaw as one silhouette, with eye sockets when it faces you
+  const cran = frames([add(p.head, mul(h, 27)), add(p.head, mul(h, 16)), p.head, add(p.head, mul(h, -12))], [[9,12],[19,22],[21,25],[14,16]], L);
+  const Fh = cran[2].b, side = cran[2].a;
+  const jaw = frames([add(add(p.head, mul(h, -10)), mul(Fh, 6)), add(add(p.head, mul(h, -31)), mul(Fh, 10))], [[13,11],[9,9]], L);
+  solid(cloud(cran, 12).concat(cloud(jaw, 8)), 2, () => {
+    const centre = project(p.head)[2];
+    for (const sgn of [-1, 1]) {
+      const e = project(add(add(add(p.head, mul(Fh, 23)), mul(side, sgn*8.5)), mul(h, -4)));
+      if (e[2] > centre + 10) { g.beginPath(); g.ellipse(e[0], e[1], 5.6*S, 4.6*S, 0, 0, Math.PI*2); g.fillStyle = C.shade; g.fill(); g.stroke(); }
+    }
+  });
+
+  // collarbones, arms, hands
+  const sternum = at(rib[0], HALF);
+  for (const [sh, el, ha] of [[shL, p.elbowL, p.handL], [shR, p.elbowR, p.handR]]) {
+    bone(sternum, sh, 3.4, 2.2); knob(sh, 6);
+    bone(sh, el, 6.6, 3.4); knob(el, 5.6); bone(el, ha, 5.4, 2.8); knob(ha, 4);
+    const d = norm(sub(ha, el));
+    solid(cloud(frames([ha, add(ha, mul(d, 11)), add(ha, mul(d, 24))], [[5,3],[8,4],[4,2.5]], L), 6), 5);
+  }
+  // legs, feet
+  for (const [hip, kn, ft] of [[hipL, p.kneeL, p.footL], [hipR, p.kneeR, p.footR]]) {
+    knob(hip, 7.5); bone(hip, kn, 8.6, 4.2); knob(kn, 7.5); bone(kn, ft, 7, 3.6); knob(ft, 5.2);
+    const sd = norm(sub(ft, kn)), along = FH[0]*sd[0] + FH[1]*sd[1] + FH[2]*sd[2];      // the foot sticks out square to the shin
+    let toe = sub(FH, mul(sd, along)); if (len(toe) < .2) toe = cross(LH, sd); toe = norm(toe);
+    solid(cloud(frames([add(add(ft, mul(toe, -9)), mul(sd, -5)), add(add(ft, mul(toe, 12)), mul(sd, -2)), add(add(ft, mul(toe, 34)), mul(sd, 2))], [[8,8],[9,6.5],[6,4]], LH), 6), 5);
+  }
+}
+
+// ---------- camera: a slow turn so depth is readable; drag the figure to turn it yourself ----------
+let yaw = 0, dragYaw = null, t0 = performance.now();
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+cv.style.touchAction = "none"; cv.style.cursor = "grab";
+cv.addEventListener("pointerdown", e => { dragYaw = { x: e.clientX, yaw }; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener("pointermove", e => { if (dragYaw) yaw = dragYaw.yaw + (e.clientX - dragYaw.x) * 0.012; });
+cv.addEventListener("pointerup", () => { if (dragYaw) { dragYaw = null; held = true; } });
+let held = false;                                  // once you have turned it by hand it stays where you left it
+const PITCH = 0.17, FOCAL = 1000;
+let cam = { x: 0, y: 20, zoom: .8 };                // eased each frame so the whole figure stays in view
+function project(v) {
+  const x = v[0] - 200, y = v[1] - 215, z = v[2];
+  const x1 = x*Math.cos(yaw) + z*Math.sin(yaw), z1 = -x*Math.sin(yaw) + z*Math.cos(yaw);
+  const y2 = y*Math.cos(PITCH) + z1*Math.sin(PITCH), z2 = -y*Math.sin(PITCH) + z1*Math.cos(PITCH);
+  const k = FOCAL / (FOCAL - z2);
+  return [(200 + (x1*k - cam.x) * cam.zoom) * S, (250 + (y2*k - cam.y) * cam.zoom) * S, z2];
+}
+
+function curve(points, width, color) {             // smooth 2D line through projected points
+  g.beginPath(); g.lineWidth = width * S; g.strokeStyle = color; g.lineCap = "round"; g.lineJoin = "round";
+  g.moveTo(points[0][0], points[0][1]);
+  for (let i = 1; i < points.length - 1; i++) {
+    const mx = (points[i][0] + points[i+1][0]) / 2, my = (points[i][1] + points[i+1][1]) / 2;
+    g.quadraticCurveTo(points[i][0], points[i][1], mx, my);
+  }
+  const last = points[points.length - 1]; g.lineTo(last[0], last[1]); g.stroke();
+}
+
+function draw(now) {
+  const target = blendTarget();
+  for (const j of JOINTS) for (let i = 0; i < 3; i++) {             // a spring: the body arrives with a little overshoot
+    vel[j][i] = (vel[j][i] + (target[j][i] - current[j][i]) * 0.085) * 0.74; current[j][i] += vel[j][i];
+  }
+  if (!dragYaw && !held) {
+    if (handLive() && !demoClass) yaw += ((hand.x - .5) * 1.9 - yaw) * 0.1;          // the hand's position turns the figure
+    else yaw = still ? 0.45 : 0.55 * Math.sin(((now || 0) - t0) / 2600);
+  }
+  const p = current;
+  {                                                                  // frame the figure: fit its extent, with room for hands, feet and skull
+    const keep = cam; cam = { x: 0, y: 0, zoom: 1 };
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (const j of JOINTS) { const q = project(p[j]); x0 = Math.min(x0, q[0]/S); x1 = Math.max(x1, q[0]/S); y0 = Math.min(y0, q[1]/S); y1 = Math.max(y1, q[1]/S); }
+    cam = keep; x0 -= 42; x1 += 42; y0 -= 48; y1 += 40;
+    const zoom = Math.min(.95, 392 / (x1 - x0), 492 / (y1 - y0));
+    cam.zoom += (zoom - cam.zoom) * .08; cam.x += ((x0 + x1) / 2 - 200 - cam.x) * .08; cam.y += ((y0 + y1) / 2 - 250 - cam.y) * .08;
+  }
+  g.clearRect(0, 0, cv.width, cv.height);
+
+  // floor: rings and spokes on the ground plane
+  g.strokeStyle = C.rule; g.lineWidth = 0.8 * S; g.beginPath();
+  for (const r of [60, 120, 180]) for (let k = 0; k <= 48; k++) {
+    const f = k/48 * Math.PI*2, q = project([200 + r*Math.cos(f), 456, r*Math.sin(f)]); k ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]);
+  }
+  for (let k = 0; k < 8; k++) {
+    const f = k/8 * Math.PI*2, a = project([200, 456, 0]), b = project([200 + 180*Math.cos(f), 456, 180*Math.sin(f)]);
+    g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]);
+  }
+  g.stroke();
+
+  // skeleton, painted far to near
+  buildBody(p);
+  parts.sort((u, v) => u.z - v.z);
+  for (const part of parts) { pen(1.25); part.draw(); }
+
+  // line of action: one sweep from head through the torso into the weight-bearing leg
+  const lead = p.footL[1] >= p.footR[1] ? [p.kneeL, p.footL] : [p.kneeR, p.footR];
+  g.globalAlpha = .9; curve([p.head, p.neck, p.chest, p.pelvis, lead[0], lead[1]].map(project), 1.6, C.blue); g.globalAlpha = 1;
+  requestAnimationFrame(draw);
+}
+
+// ---------- confidence bars ----------
+function showBars(src = weights) {                 // each picker row doubles as that class's confidence meter
+  let best = CLASSES[0];
+  for (const c of CLASSES) if ((src[c]||0) > (src[best]||0)) best = c;
+  for (const c of CLASSES) {
+    const el = document.getElementById("row-" + c); if (!el) continue;
+    const v = Math.round((src[c] || 0) * 100);
+    el.querySelector("button").style.setProperty("--v", v + "%"); el.querySelector(".pct").textContent = v + "%";
+    el.classList.toggle("top", c === best);
+    for (let k = 0; k < LETTERS.length; k++) {
+      const l = document.getElementById("v-" + c + "-" + k); l.classList.toggle("on", variant[c] === k); l.classList.toggle("live", variant[c] === k && c === best);
+    }
+  }
+  showReference(best);
+}
+
+// ---------- optional reference photos: refs/open.jpg, refs/fist.jpg, ... ----------
+const ref = document.getElementById("ref"); let refShown = null;
+function showReference(c) {
+  if (c === refShown) return; refShown = c;
+  ref.onload = () => ref.style.display = "block";
+  ref.onerror = () => ref.style.display = "none";
+  ref.src = "refs/" + c + ".jpg";
+}
+
+// ---------- hand landmarks: a second, pretrained model (MediaPipe Hand Landmarker) ----------
+// The classifier above says WHICH gesture. These 21 points say which way the hand points, how far it is open and where it is.
+const MP = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21";
+const HAND_MODEL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+let tracker = null, hand = null, handAt = 0, overlay = null, lastPalm = null, shake = 0;
+const clamp = v => Math.max(0, Math.min(1, v));
+const handLive = () => hand && performance.now() - handAt < 400;
+
+async function loadHands() {
+  const { FilesetResolver, HandLandmarker } = await import(MP + "/vision_bundle.mjs");
+  const files = await FilesetResolver.forVisionTasks(MP + "/wasm");
+  tracker = await HandLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: HAND_MODEL }, runningMode: "VIDEO", numHands: 1 });
+}
+
+function readHand(lm, now) {                       // the camera image is already mirrored, so x runs left to right on screen
+  const far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y), w = lm[0], size = Math.max(.02, far(w, lm[9]));
+  let reach = 0; for (const i of [8, 12, 16, 20]) reach += far(w, lm[i]) / size;      // fingertips: about 1.1 hand-lengths in a fist, 1.8 when open
+  const open = clamp((reach / 4 - 1.2) / .55);
+  const tip = far(w, lm[8]) / size > 1.45 ? lm[8] : lm[9];                           // follow the index finger if it is out, else the hand itself
+  const lean = (tip.x - w.x) / (far(tip, w) || 1);                                   // -1 points to the left of the screen, +1 to the right
+  let x = 0, y = 0; for (const i of [0, 5, 9, 13, 17]) { x += lm[i].x / 5; y += lm[i].y / 5; }
+  if (lastPalm) {                                                                    // speed, in hand-lengths per second
+    const speed = Math.hypot(x - lastPalm.x, y - lastPalm.y) / size / Math.max(.016, (now - lastPalm.t) / 1000);
+    shake += (speed - shake) * .3;
+  }
+  lastPalm = { x, y, t: now };
+  const k = hand ? .4 : 1, mixv = (a, b) => a + (b - a) * k, h = hand || { x, y, open, lean };
+  hand = { x: mixv(h.x, x), y: mixv(h.y, y), open: mixv(h.open, open), lean: mixv(h.lean, lean) }; handAt = now;
+}
+
+function fuse(cls) {                               // classifier decides the pose; landmarks set the side and the amount
+  if (!handLive()) return cls;
+  const out = Object.assign({}, cls), pointing = Math.abs(hand.lean) > .35, side = cls.left + cls.right;
+  if (pointing) { out.left = hand.lean < 0 ? side : 0; out.right = hand.lean > 0 ? side : 0; }
+  const far = pointing ? .4 + .6 * clamp((Math.abs(hand.lean) - .3) / .5) : 1;
+  const amount = { open: .5 + .5 * hand.open, fist: .5 + .5 * (1 - hand.open), left: far, right: far };
+  for (const c in amount) { const keep = out[c] * amount[c]; out.none += out[c] - keep; out[c] = keep; }   // the remainder stays neutral
+  return out;
+}
+
+function trackHand(now) {
+  if (!tracker) return;
+  let found = null;
+  try { found = tracker.detectForVideo(webcam.canvas, now).landmarks[0] || null; }
+  catch (e) { console.error(e); tracker = null; say("Hand tracking stopped; the classifier carries on alone."); }
+  if (found) readHand(found, now); else { lastPalm = null; shake = 0; }
+  const o = overlay.getContext("2d"), W = overlay.width; o.clearRect(0, 0, W, W);
+  if (found) {
+    o.strokeStyle = o.fillStyle = C.blue; o.lineWidth = 1.5; o.beginPath();
+    for (const [a, b] of BONES) { o.moveTo(found[a].x * W, found[a].y * W); o.lineTo(found[b].x * W, found[b].y * W); }
+    o.stroke();
+    for (const v of found) { o.beginPath(); o.arc(v.x * W, v.y * W, 2.2, 0, Math.PI * 2); o.fill(); }
+    o.beginPath(); o.arc(hand.x * W, hand.y * W, 9, 0, Math.PI * 2); o.stroke();
+  }
+  showHand();
+}
+
+const handbars = document.getElementById("handbars");
+for (const [id, name] of [["way", "way"], ["amount", "amount"], ["place", "place"]])
+  handbars.insertAdjacentHTML("beforeend", `<div class="bar" id="hb-${id}"><span>${name}</span><div class="track"><div class="fill"></div></div><span class="pct">–</span></div>`);
+function showHand() {
+  const on = handLive() && !demoClass, set = (id, v, text) => {
+    const el = document.getElementById("hb-" + id); el.classList.toggle("top", on);
+    el.querySelector(".fill").style.width = (on ? Math.round(clamp(v) * 100) : 0) + "%"; el.querySelector(".pct").textContent = on ? text : "–";
+  };
+  const h = hand || { lean: 0, open: 0, x: .5 };
+  set("way", Math.abs(h.lean), Math.abs(h.lean) < .35 ? "up" : h.lean < 0 ? "left" : "right");
+  set("amount", h.open, Math.round(h.open * 100) + "%");
+  set("place", h.x, Math.round(h.x * 100) + "%");
+}
+
+// ---------- model + camera ----------
+const statusEl = document.getElementById("status");
+const say = (t, err) => { statusEl.textContent = t; statusEl.classList.toggle("err", !!err); };
+const urlBox = document.getElementById("url");
+let saved = ""; try { saved = localStorage.getItem("modelUrl") || ""; } catch (e) {}
+urlBox.value = MODEL_URL || saved;
+
+function modelBase() {
+  let u = (urlBox.value || MODEL_URL || "./model/").trim();
+  if (!u.endsWith("/")) u += "/";
+  try { localStorage.setItem("modelUrl", urlBox.value.trim()); } catch (e) {}
+  return u;
+}
+
+async function start() {
+  document.getElementById("start").disabled = true;
+  try {
+    say("Loading the model…");
+    const base = modelBase();
+    model = await tmImage.load(base + "model.json", base + "metadata.json");
+    say("Asking for the camera…");
+    webcam = new tmImage.Webcam(224, 224, true);
+    await webcam.setup(); await webcam.play();
+    const holder = document.getElementById("webcam-holder"); holder.textContent = ""; holder.appendChild(webcam.canvas);
+    overlay = document.createElement("canvas"); overlay.width = overlay.height = 448; overlay.className = "overlay"; holder.appendChild(overlay);
+    if (!tracker) loadHands().then(() => { if (running) say("Running with hand tracking. Show a fist, an open palm, or point left or right."); })
+                             .catch(e => { console.error(e); say("Running on the classifier alone; hand tracking could not load."); });
+    running = true; demoClass = null;
+    document.getElementById("stop").disabled = false;
+    say("Running. Loading hand tracking…");
+    loop();
+  } catch (e) {
+    console.error(e);
+    const msg = String(e && e.message || e);
+    say(/model|fetch|json|404/i.test(msg)
+      ? "Could not load the model. Check the Teachable Machine link below."
+      : "Could not start the camera. Allow camera access, and use localhost or https.", true);
+    document.getElementById("start").disabled = false;
+  }
+}
+
+async function loop() {
+  if (!running) return;
+  webcam.update();
+  const prediction = await model.predict(webcam.canvas);
+  if (!running) return;
+  trackHand(performance.now());
+  if (!demoClass) {
+    const next = { open:0, fist:0, left:0, right:0, none:0 };
+    for (const r of prediction) { const k = r.className.trim().toLowerCase(); const c = CLASSES.find(n => k.includes(n)); if (c) next[c] += r.probability; }
+    for (const c of CLASSES) scores[c] += (next[c] - scores[c]) * 0.35;     // smooth out flicker
+    weights = fuse(scores);
+    let top = null; for (const c of CLASSES) if (weights[c] > .4) top = c;
+    if (top && top !== "none" && shake > 7 && performance.now() - (lastRoll[top] || 0) > 1500) roll(top);   // a quick shake: another variation
+    if (top !== lastTop) {                                                // a gesture has just arrived: vary its pose
+      if (top && performance.now() - (lastRoll[top] || 0) > 1200) roll(top);
+      lastTop = top;
+    }
+    showBars(scores);
+  }
+  requestAnimationFrame(loop);
+}
+
+function stop() {
+  running = false; if (webcam) webcam.stop(); hand = null; lastPalm = null; showHand();
+  document.getElementById("webcam-holder").textContent = "camera is off";
+  document.getElementById("start").disabled = false; document.getElementById("stop").disabled = true;
+  say("Stopped.");
+}
+
+document.getElementById("start").onclick = start;
+document.getElementById("stop").onclick = stop;
+
+// ---------- pose picker: tap a pose to switch, tap again for the next variation, slide along its row to scrub ----------
+const demo = document.getElementById("demo");
+demo.insertAdjacentHTML("beforeend", `<div class="pose-head"><span>gesture · sure</span><span>variation</span></div>`);
+function setDemo(c, k) {
+  demoClass = c;
+  if (k === undefined) roll(c); else variant[c] = (k + LETTERS.length) % LETTERS.length;
+  for (const n of CLASSES) weights[n] = n === c ? 1 : 0;
+  showBars();
+}
+const step = c => setDemo(c, demoClass === c ? variant[c] + 1 : variant[c]);    // first tap shows the pose, later taps advance it
+let scrub = null;
+CLASSES.forEach((c, i) => {
+  const col = document.createElement("div"), b = document.createElement("button"), row = document.createElement("div");
+  col.className = "pose-row"; col.id = "row-" + c; b.className = "ghost"; b.innerHTML = `<span>${i+1} ${c}</span><span class="pct">0%</span>`;
+  b.setAttribute("aria-label", c + ": next variation");
+  row.className = "letters";
+  LETTERS.split("").forEach((ch, k) => {
+    const l = document.createElement("button"); l.className = "letter"; l.id = "v-" + c + "-" + k; l.textContent = ch;
+    l.setAttribute("aria-label", c + " variation " + ch);
+    l.addEventListener("click", e => { if (e.detail === 0) setDemo(c, k); });      // keyboard activation only; pointers are handled below
+    row.appendChild(l);
+  });
+  b.addEventListener("click", e => { if (e.detail === 0) step(c); });
+  const pick = e => {                                                               // which letter is under the finger
+    const r = row.getBoundingClientRect(), k = Math.max(0, Math.min(LETTERS.length - 1, Math.floor((e.clientX - r.left) / r.width * LETTERS.length)));
+    if (k !== variant[c] || demoClass !== c) setDemo(c, k);
+  };
+  col.addEventListener("pointerdown", e => {
+    scrub = { c, x: e.clientX, moved: false, onButton: b.contains(e.target) }; col.setPointerCapture(e.pointerId);
+    if (!scrub.onButton) pick(e);
+  });
+  col.addEventListener("pointermove", e => {
+    if (!scrub || scrub.c !== c) return;
+    if (Math.abs(e.clientX - scrub.x) > 6) scrub.moved = true;
+    if (scrub.moved || !scrub.onButton) pick(e);
+  });
+  col.addEventListener("pointerup", () => { if (scrub && scrub.c === c && scrub.onButton && !scrub.moved) step(c); scrub = null; });
+  col.addEventListener("pointercancel", () => { scrub = null; });
+  col.appendChild(b); col.appendChild(row); demo.appendChild(col);
+});
+document.getElementById("back").onclick = () => { demoClass = null; lastTop = null; };
+addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" || e.metaKey || e.ctrlKey || e.altKey) return;
+  let c = demoClass; if (!c) { c = CLASSES[0]; for (const n of CLASSES) if (weights[n] > weights[c]) c = n; }
+  const i = "12345".indexOf(e.key), k = e.key.length === 1 ? LETTERS.indexOf(e.key.toLowerCase()) : -1, at = CLASSES.indexOf(c);
+  if (i >= 0) step(CLASSES[i]);
+  else if (k >= 0) setDemo(c, k);
+  else if (e.key === "ArrowRight") setDemo(c, variant[c] + 1);
+  else if (e.key === "ArrowLeft") setDemo(c, variant[c] - 1);
+  else if (e.key === "ArrowDown") { const n = CLASSES[(at + 1) % CLASSES.length]; setDemo(n, variant[n]); }
+  else if (e.key === "ArrowUp") { const n = CLASSES[(at + CLASSES.length - 1) % CLASSES.length]; setDemo(n, variant[n]); }
+  else return;
+  e.preventDefault();
+});
+
+showBars(); showHand(); requestAnimationFrame(draw);
+</script>
+</body>
+</html>
